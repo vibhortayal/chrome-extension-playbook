@@ -8,7 +8,7 @@ This skill does not repeat API rules or Chrome Web Store rules. For those, it te
 
 ## Install as a Claude skill
 
-- **Claude.ai or Claude desktop:** zip this folder (with `SKILL.md` at the top), then upload it in Settings > Capabilities > Skills.
+- **Claude.ai or Claude desktop:** zip this folder (with `SKILL.md` at the top), then upload it where you manage skills in Settings.
 - **Claude Code:** copy this folder to `~/.claude/skills/chrome-extension-playbook/` (all projects) or `.claude/skills/chrome-extension-playbook/` in one repo.
 
 ## Files
