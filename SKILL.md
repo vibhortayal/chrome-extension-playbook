@@ -1,5 +1,5 @@
 ---
-name: chrome-extension-playbook
+name: "chrome-extension-playbook"
 description: "Engineering playbook for Chrome (MV3) extensions: setup, tests, logging, debugging, data migrations, lint, CI, releases and docs. Use with the chrome-extensions skill."
 ---
 
@@ -7,7 +7,7 @@ description: "Engineering playbook for Chrome (MV3) extensions: setup, tests, lo
 
 This skill covers the engineering side of an extension: how it is built, tested, observed and released. It does not repeat API rules or store rules.
 
-Use it when you start a new extension, change or review an existing one, or prepare a release.
+Use it whenever you start a new Chrome extension, add a feature or fix a bug in one, review an extension PR, prepare an extension release, or the user asks about extension quality, tests, regressions, logging, debugging or best practices, even if they do not say "playbook".
 
 **Load the `chrome-extensions` skill (Modern Web Guidance) as well** when you write extension code or prepare a store listing. That skill is Google's own and holds the current API pitfalls (service worker state, `activeTab`, side panel, CSP, icons) and the Chrome Web Store work (`CHROMEWEBSTORE.md`, permission reasons, privacy policy). If it is not installed, say so and follow the official docs at developer.chrome.com/docs/extensions.
 
@@ -209,6 +209,11 @@ Also:
 - **Regression rule:** every bug fix adds a test that fails before the fix.
 - **Hard pages:** `chrome://` pages, a strict-CSP site, a page that changes layout after load.
 - Keep e2e tests deterministic: no fixed sleeps where a wait-for-condition works; keep traces and screenshots on failure.
+- **Host page shortcuts:** sites like Gmail use one-letter shortcuts that eat keys typed into injected UI. Isolate injected inputs (iframe or stopPropagation on key events) and keep an e2e test on a page that binds single-key shortcuts.
+- **Removing your own iframe:** removing the extension's iframe synchronously inside its own key or click handler (Escape, Enter, a click) can hang the page on slower CI machines. Remove it on the next task (about 50 ms later).
+- **Prove a flake fix:** run the suspect tests with `--repeat-each=10` (hundreds of runs) before you call a flake fixed.
+- **Side panels and re-render races:** a panel that re-renders on navigation can draw its list twice. Guard renders with a token or clear before drawing, and test a navigation while the panel is open.
+- **Local green is not CI green:** run every suite locally before each commit, then check CI on the PR's head commit before merging. CI machines are slower and expose timing bugs.
 
 ## Code quality and tooling
 
@@ -242,6 +247,9 @@ Detail lives in the `chrome-extensions` skill and Chrome's "Stay secure" and "Pr
 - Features that record browsing (history, copies, time) skip incognito tabs (`tab.incognito`).
 - HTTPS only for any network call; API keys belong to the user (options page) or a server, never in the bundle.
 - Developer account has two-step sign-in.
+- **Hide the extension from pages:** set `use_dynamic_url: true` on `web_accessible_resources` so sites cannot detect it by a fixed URL. It needs Chrome 130+, so set `minimum_chrome_version` to match and say so in the README.
+- **Third-party media (GIFs, stickers):** never ship an API key in the bundle. Prefer linking media by id at view time over copying files into the repo or zip; read the provider's terms before bundling anything, and commit no stills of copyrighted media (screenshots of GIFs included).
+- **Share links that carry data:** when notes are packed into the URL, show a warning before copy (anyone with the link can see them) and version the format.
 
 ## Releases
 
@@ -251,6 +259,29 @@ Detail lives in the `chrome-extensions` skill and Chrome's "Stay secure" and "Pr
 4. `npm run check`, then `npm run release`: builds the zip from a clean tree (no tests, `node_modules`, `.git`, notes or secrets) and fails if the version did not go up.
 5. Load the zip as unpacked once and click through the main flow.
 6. Chrome Web Store: use deferred publishing (30 days to publish after review); with over 10,000 weekly users use partial rollout; know where rollback is before you need it.
+
+**Zip release on GitHub (before or besides the store):**
+- Ship in small versions, each on its own branch or worktree with a draft PR; the owner merges. Delete the branch after the merge.
+- `scripts/package.js` builds the zip from an **allowlist**, never by excluding files. Include `LICENSE` (MIT asks for the notice to travel with every copy).
+- The package check fails when: the manifest version does not match the tag and `package.json`, a file the manifest or pages name is missing, or anything developer-only (tests, docs source, CI files) is inside. Test the check itself with a broken zip.
+- A workflow on `v*` tags runs all tests, requires the tag to be on `main`, builds and checks the zip, and attaches it plus `SHA256SUMS.txt` to a GitHub Release.
+- Never move a released tag. A fix after release is a new patch version.
+- Download the release zip once, check the SHA256, load it unpacked and click through.
+- README: "Install from the zip" (Releases, unzip, chrome://extensions, Developer mode, Load unpacked, minimum Chrome version).
+
+## Open source
+
+- **Noreply email from the first commit:** set the repo's `user.email` to your GitHub noreply address. Old PR refs keep old commits forever, so a personal email in history can only be removed by publishing a fresh repo (rename the old one to `-dev`, keep it private, then archive it).
+- **Before going public:** scan the whole git history for secrets (not only current files), check fixtures, screenshots and paths for personal data, list dependency licenses, and check every third-party asset's terms.
+- **Files:** `LICENSE` (plain text, nothing added, so GitHub detects it), `"license"` in `package.json`, `SECURITY.md`, `CONTRIBUTING.md`, bug and feature issue templates. Turn on private vulnerability reporting after the repo is public (GitHub does not offer it on private repos).
+- **After going public:** protect `main` (PR plus green CI, no force push), keep one working folder cloned from the public repo, and archive the old private repo so nothing is pushed there by mistake.
+
+## Onboarding and demo
+
+- **Welcome page on install** (`chrome.runtime.onInstalled`, reason `install` only): a sandbox page the user draws on, short quests for the main features, real shortcut keys, a pin step, a one-click skip, about 60 to 90 seconds. Updates get a dot on the icon and a "What's new" line in the popup, not a new tab.
+- **Tooltips** on icon-only buttons only: "Name (key)", about 400 ms delay, hidden while drawing or presenting, same text as `aria-label`.
+- **Demo video:** fresh browser profiles with no personal data, a second profile to show sharing, public pages only, and a caption for every shortcut. Automated recording (Playwright `recordVideo`) works but cannot press browser-level command shortcuts or capture the side panel, and draws no cursor, so plan for captions and a second tab. Keep each scene a separate take.
+- **YouTube chapters:** the first starts at 0:00, at least three chapters, each at least 10 seconds; take the times from the final file, not from the script.
 
 ## Docs set
 
@@ -268,7 +299,8 @@ Detail lives in the `chrome-extensions` skill and Chrome's "Stay secure" and "Pr
 - [ ] Every new `catch` logs; no page content in logs
 - [ ] New behavior has a test; bug fix has a test that failed before
 - [ ] Worker-stop test still passes (and covers the new flow if it keeps state)
-- [ ] Lint, types, unit and e2e all green in CI
+- [ ] All suites run locally before the commit; lint, types, unit and e2e all green in CI on the PR's head commit
+- [ ] Tested on a page with single-key shortcuts (such as Gmail) if the change touches injected input
 - [ ] README / ARCHITECTURE / CHANGELOG updated
 - [ ] PR description says what the user sees before and after
 
